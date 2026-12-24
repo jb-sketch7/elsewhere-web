@@ -39,7 +39,7 @@ const cases=[
 {id:5,title:"The Unknown",arc:"ARCHIVO 05",desc:"El último expediente de esta primera transmisión.",body:"La secuencia sigue una regla: 1, 1, 2, 3, 5, 8, __. ¿Qué número continúa?",clue:"1 · 1 · 2 · 3 · 5 · 8 · ?",answer:"13",hint:"Cada número es la suma de los dos anteriores.",file:"unknown_005.txt"}
 ];
 let state=JSON.parse(localStorage.getItem('unknown_state')||'{"done":[],"alias":"VISITOR"}');let current=1;
-const $=id=>document.getElementById(id);const save=()=>localStorage.setItem('unknown_state',JSON.stringify(state));
+const $=id=>document.getElementById(id);const save=()=>localStorage.setItem('unknown_state',JSON.stringify(state));if(window.syncUnknownToCloud)window.syncUnknownToCloud();
 function toast(t){$('toast').textContent=t;$('toast').style.display='block';setTimeout(()=>$('toast').style.display='none',2300)}
 function update(){let n=state.done.length;$('statDone').textContent=n+' / 5';$('statProgress').textContent=String(Math.round(n/5*100)).padStart(2,'0')+'%';$('statUser').textContent=state.alias;$('alias').value=state.alias;renderLevels()}
 function card(c){let done=state.done.includes(c.id);return '<article class="level '+(c.id>1&&!state.done.includes(c.id-1)&&!done?'locked':'')+'"><div><div class="num">'+c.arc+' · '+(done?'SOLVED':'ENCRYPTED')+'</div><h3>'+c.title+'</h3><p>'+c.desc+'</p></div><button class="'+(done?'secondary':'primary')+'" data-case="'+c.id+'">'+(done?'REVISAR':'ABRIR ARCHIVO')+'</button></article>'}
@@ -53,4 +53,108 @@ function show(v){document.querySelectorAll('.section').forEach(x=>x.classList.to
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>show(b.dataset.view)));
 ['termform','termform2'].forEach((id,i)=>$(id).addEventListener('submit',e=>{e.preventDefault();let input=$('command'+(i?'2':''));let v=input.value;output('guest@unknown:~$ '+v);command(v);input.value=''}));
 $('submitAnswer').onclick=verify;$('answer').addEventListener('keydown',e=>{if(e.key==='Enter')verify()});$('hint').onclick=()=>{$('feedback').textContent='PISTA: '+cases[current-1].hint};$('closeModal').onclick=()=>$('modal').classList.remove('show');$('modal').addEventListener('click',e=>{if(e.target===$('modal'))$('modal').classList.remove('show')});$('saveAlias').onclick=()=>{state.alias=$('alias').value.trim().slice(0,20)||'VISITOR';save();update();toast('Identidad guardada.')};update();
-</script></body></html>
+</script>
+<script>
+(() => {
+  const API = "https://the-unknown-api-vx2o.onrender.com";
+  let playerId = localStorage.getItem("unknown_player_id");
+  if (!playerId) {
+    playerId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : "p_" + Math.random().toString(36).slice(2) + Date.now().toString(36);
+    localStorage.setItem("unknown_player_id", playerId);
+  }
+
+  const status = document.createElement("span");
+  status.id = "cloudStatus";
+  status.className = "tiny";
+  status.textContent = "CLOUD: CONNECTING";
+  document.querySelector(".topright").appendChild(status);
+
+  window.syncUnknownToCloud = async () => {
+    status.textContent = "CLOUD: SAVING";
+    try {
+      const response = await fetch(API + "/api/profile/" + encodeURIComponent(playerId), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ alias: state.alias, solved: state.done })
+      });
+      if (!response.ok) throw new Error("save_failed");
+      status.textContent = "CLOUD: SYNCED";
+    } catch (_error) {
+      status.textContent = "CLOUD: OFFLINE";
+    }
+  };
+
+  const rankingButton = document.createElement("button");
+  rankingButton.dataset.view = "leaderboard";
+  rankingButton.innerHTML = "◎ &nbsp; Ranking global <small>TOP 50</small>";
+  document.querySelector(".nav").appendChild(rankingButton);
+
+  const rankingSection = document.createElement("section");
+  rankingSection.id = "leaderboard";
+  rankingSection.className = "section";
+  rankingSection.innerHTML = '<div class="hero"><div><div class="eyebrow">Global records</div><h1>Ranking<span style="color:var(--green)">.</span></h1><p>Investigadores con más expedientes resueltos.</p></div></div><div class="panel"><div class="panelhead"><h2>TOP 50</h2><button class="secondary" id="refreshRanking">ACTUALIZAR</button></div><div id="rankingRows" class="tiny">Cargando registros...</div></div><div class="notice">El ranking usa alias públicos y cantidad de expedientes resueltos. No muestra correos ni datos personales.</div>';
+  document.querySelector(".main").appendChild(rankingSection);
+
+  rankingButton.addEventListener("click", () => {
+    show("leaderboard");
+    refreshRanking();
+  });
+
+  async function refreshRanking() {
+    const rows = document.getElementById("rankingRows");
+    rows.textContent = "Cargando registros...";
+    try {
+      const response = await fetch(API + "/api/leaderboard");
+      if (!response.ok) throw new Error("ranking_failed");
+      const data = await response.json();
+      rows.replaceChildren();
+      if (!data.players || !data.players.length) {
+        rows.textContent = "Todavía no hay investigadores registrados.";
+        return;
+      }
+      data.players.forEach((player, index) => {
+        const row = document.createElement("div");
+        row.className = "file";
+        const position = document.createElement("strong");
+        position.textContent = String(index + 1).padStart(2, "0");
+        position.style.color = "var(--green)";
+        const name = document.createElement("span");
+        name.textContent = player.alias;
+        name.style.flex = "1";
+        const score = document.createElement("span");
+        score.textContent = player.solved + " / 5";
+        score.className = "tiny";
+        row.append(position, name, score);
+        rows.appendChild(row);
+      });
+    } catch (_error) {
+      rows.textContent = "No se pudo conectar con el ranking. El servicio puede estar iniciándose.";
+    }
+  }
+
+  document.getElementById("refreshRanking").addEventListener("click", refreshRanking);
+
+  async function loadCloudProfile() {
+    try {
+      const response = await fetch(API + "/api/profile/" + encodeURIComponent(playerId));
+      if (!response.ok) throw new Error("load_failed");
+      const remote = await response.json();
+      if ((remote.solved && remote.solved.length) || (remote.alias && remote.alias !== "VISITOR")) {
+        state.alias = remote.alias || state.alias;
+        state.done = remote.solved || [];
+        localStorage.setItem("unknown_state", JSON.stringify(state));
+        update();
+      } else if (state.done.length || state.alias !== "VISITOR") {
+        await window.syncUnknownToCloud();
+      }
+      status.textContent = "CLOUD: SYNCED";
+    } catch (_error) {
+      status.textContent = "CLOUD: OFFLINE";
+    }
+  }
+
+  loadCloudProfile();
+})();
+</script>
+
+</body></html>

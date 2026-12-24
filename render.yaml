@@ -8,10 +8,26 @@ services:
     startCommand: npm start
     healthCheckPath: /health
     envVars:
-      - key: DATABASE_URL
+      - key: DATABASE_HOST
         fromDatabase:
           name: the-unknown-db
-          property: connectionString
+          property: host
+      - key: DATABASE_PORT
+        fromDatabase:
+          name: the-unknown-db
+          property: port
+      - key: DATABASE_NAME
+        fromDatabase:
+          name: the-unknown-db
+          property: database
+      - key: DATABASE_USER
+        fromDatabase:
+          name: the-unknown-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: the-unknown-db
+          property: password
       - key: NODE_ENV
         value: production
 

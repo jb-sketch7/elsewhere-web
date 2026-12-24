@@ -102,6 +102,15 @@ app.get("/index.html", (_req, res) => res.sendFile(path.join(__dirname, "index.h
 initializeDatabase()
   .then(() => app.listen(PORT, "0.0.0.0", () => console.log(`THE UNKNOWN API listening on ${PORT}`)))
   .catch((error) => {
-    console.error("Database initialization failed:", error.message);
+    console.error("Database initialization failed:", {
+      name: error?.name || "unknown",
+      code: error?.code || "none",
+      message: String(error?.message || error || "no_message"),
+      host: process.env.DATABASE_HOST || "missing",
+      port: process.env.DATABASE_PORT || "missing",
+      databaseConfigured: Boolean(process.env.DATABASE_NAME),
+      userConfigured: Boolean(process.env.DATABASE_USER),
+      passwordConfigured: Boolean(process.env.DATABASE_PASSWORD)
+    });
     process.exit(1);
   });
